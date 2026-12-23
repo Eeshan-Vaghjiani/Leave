@@ -9,6 +9,7 @@ const batch=z.object({employees:z.array(person).max(300),leave:z.array(z.object(
 const command=z.discriminatedUnion("op",[
  z.object({op:z.literal("person"),key:z.string(),value:person}),
  z.object({op:z.literal("archive"),key:z.string()}),
+ z.object({op:z.literal("deleteEmployee"),key:z.string(),confirmName:z.string().min(1).max(90),count:z.number().int().nonnegative()}).strict(),
  z.object({op:z.literal("entry"),key:z.string(),value:z.object({...span,staff:z.string()}).strict(),confirm:z.boolean()}),
  z.object({op:z.literal("remove"),key:z.string()}),
  z.object({op:z.literal("type"),name,deduct:z.boolean()}),
@@ -59,6 +60,16 @@ export function apply(b:Book,input:unknown):[string,string]{
   if(!p)throw Error("Employee not found.")
   p.inactive=!p.inactive
   return [p.inactive?"Employee archived":"Employee restored",p.name]
+ }
+ case "deleteEmployee":{
+  const p=b.people.find(p=>p.key===c.key)
+  if(!p)throw Error("Employee not found.")
+  if(norm(c.confirmName)!==norm(p.name))throw Error("Type the employee’s full name to confirm deletion.")
+  const count=b.entries.filter(l=>l.staff===p.key).length
+  if(count!==c.count)throw Error("Leave history changed. Refresh and review the entries before deleting.")
+  b.entries=b.entries.filter(l=>l.staff!==p.key)
+  b.people=b.people.filter(x=>x.key!==p.key)
+  return ["Employee deleted",p.name+" · "+count+" leave "+(count===1?"entry":"entries")+" removed."]
  }
  case "entry":{
   const p=b.people.find(p=>p.key===c.value.staff&&!p.inactive),old=b.entries.find(l=>l.key===c.key)

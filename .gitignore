@@ -14,3 +14,7 @@ web/
 !tsconfig.json
 !package-lock.json
 .DS_Store
+
+!firebase.json
+*.private*
+.firebase/

@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(id) {
+      return request.auth != null && request.auth.uid == id &&
+        request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function enrolled(id) {
+      return owner(id) && request.auth.token.name == 'Leave administrator';
+    }
+    function unlocked(id) {
+      let access = get(/databases/$(database)/documents/access/$(id)).data;
+      return enrolled(id) && access.enabled && request.auth.token.auth_time >= access.since;
+    }
+    match /access/{id} {
+      allow get: if owner(id);
+      allow update: if enrolled(id) && request.resource.data.keys().hasOnly(['enabled','since'])
+        && request.resource.data.enabled == true
+        && request.resource.data.since == request.auth.token.auth_time
+        && request.resource.data.since >= resource.data.since;
+    }
+    match /workspaces/{id} {
+      allow get: if unlocked(id);
+      allow update: if unlocked(id)
+        && request.resource.data.keys().hasOnly(['revision','book'])
+        && request.resource.data.book is string && request.resource.data.book.size() < 980000
+        && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1
+        && existsAfter(/databases/$(database)/documents/workspaces/$(id)/events/$(request.resource.data.revision));
+      match /events/{entry} {
+        allow read: if unlocked(id);
+        allow create: if unlocked(id)
+          && request.resource.data.keys().hasOnly(['seq','time','action','detail'])
+          && request.resource.data.seq is int && entry == string(request.resource.data.seq)
+          && request.resource.data.time is int && request.resource.data.action is string && request.resource.data.detail is string
+          && request.resource.data.seq == getAfter(/databases/$(database)/documents/workspaces/$(id)).data.revision
+          && request.resource.data.seq == get(/databases/$(database)/documents/workspaces/$(id)).data.revision + 1;
+      }
+    }
+  }
+}

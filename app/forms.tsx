@@ -1,25 +1,49 @@
 "use client"
 import {useEffect,useState,type FormEvent} from "react"
 import {Archive,Download,FileUp,KeyRound,Plus,RotateCcw,Trash2,TriangleAlert,Info,ChevronRight} from "lucide-react"
-import {defaults,checkLeave,dateText,validDate,period,monthEnd,cutoffs,today,official,holiday,provisional,dates,weekend,num,type NewLeave,type NewPerson,type Book,type Person,type Group,type Leave,type View,type Part,type Batch} from "@/lib/leave"
+import {norm,jump,defaults,checkLeave,dateText,validDate,period,monthEnd,cutoffs,today,official,holiday,provisional,dates,weekend,num,type NewLeave,type NewPerson,type Book,type Person,type Group,type Leave,type View,type Part,type Batch} from "@/lib/leave"
 import {stage} from "@/lib/changes"
 import {download,template,loadFile} from "@/lib/files"
 import {Modal,ErrorBox,Foot,Secret,Move,Badge,Empty,request,type Commit} from "./ui"
-export type FormState={type:"entry",p?:Person,l?:Leave,date:string}|{type:"person",p?:Person}|{type:"remove",p:Person,l:Leave}|{type:"archive",p:Person}|{type:"type"|"import"|"password"}|{type:"holiday",date?:string,reset?:boolean}
+export type FormState={type:"entry",p?:Person,l?:Leave,date:string}|{type:"person",p?:Person}|{type:"remove",p:Person,l:Leave}|{type:"archive",p:Person}|{type:"deleteEmployee",p:Person}|{type:"type"|"import"|"password"}|{type:"holiday",date?:string,reset?:boolean}
 type Shared={b:Book,commit:Commit,busy:boolean,err:string,close:()=>void,open:(x:FormState)=>void}
 function Employee({p,close,commit,open,busy,err}:Shared&{p?:Person}){
  const [v,update]=useState<NewPerson>(p?{name:p.name,group:p.group,cutoff:p.cutoff,joined:p.joined,opening:p.opening}:defaults("House"))
  const [amount,setAmount]=useState(String(v.opening))
+ const [manual,setManual]=useState(!!p)
+ function adjust(group:Group,joined:string){
+  const cutoff=manual?v.cutoff:joined&&validDate(joined)&&joined>jump(cutoffs[group],1)?monthEnd(joined):cutoffs[group]
+  update({...v,group,joined,cutoff})
+ }
  return <Modal title={p?"Edit employee":"Add employee"} close={close}>
  <form className="form" onSubmit={e=>{e.preventDefault();commit({op:"person",key:p?.key||"",value:{...v,opening:Number(amount)}},"Employee saved")}}>
  <label>Full name<input value={v.name} required maxLength={90} autoComplete="off" onChange={e=>update({...v,name:e.target.value})} placeholder="Employee name"/></label>
- <div className="pair"><label>Staff group<select value={v.group} onChange={e=>{const group=e.target.value as Group;update({...v,group,cutoff:p?v.cutoff:cutoffs[group]})}}><option>House</option><option>Office</option></select></label>
- <label>Joined (optional)<input type="date" value={v.joined} onChange={e=>update({...v,joined:e.target.value})}/></label></div>
+ <div className="pair"><label>Staff group<select value={v.group} onChange={e=>{const group=e.target.value as Group;adjust(group,v.joined)}}><option>House</option><option>Office</option></select></label>
+ <label>Joined (optional)<input type="date" value={v.joined} onChange={e=>adjust(v.group,e.target.value)}/></label></div>
  <div className="pair"><label>Opening balance<input required value={amount} type="number" step="0.5" min="-9999" max="9999" onChange={e=>setAmount(e.target.value)}/></label>
- <label>Cut-off month<input type="month" required value={v.cutoff.slice(0,7)} onChange={e=>update({...v,cutoff:validDate(e.target.value+"-01")?monthEnd(e.target.value+"-01"):""})}/></label></div>
+ <label>Cut-off month<input type="month" required value={v.cutoff.slice(0,7)} onChange={e=>{setManual(true);update({...v,cutoff:validDate(e.target.value+"-01")?monthEnd(e.target.value+"-01"):""})}}/></label></div>
  <div className="note">Use the balance at {v.cutoff?dateText(v.cutoff):"month-end"}. Accrual starts the next month at 2.5 days per month. Changing these values recalculates balances.</div>
- {p&&<button type="button" className="textbtn red" onClick={()=>open({type:"archive",p})}><Archive/>{p.inactive?"Restore employee":"Archive employee"}</button>}
+ {p&&<div className="employee-actions">
+ <button type="button" className="textbtn" disabled={busy} onClick={()=>open({type:"archive",p})}><Archive/>{p.inactive?"Restore employee":"Archive employee"}</button>
+ <button type="button" className="textbtn red" disabled={busy} onClick={()=>open({type:"deleteEmployee",p})}><Trash2/>Delete employee</button>
+ </div>}
  {err&&<ErrorBox text={err}/>}<Foot {...{close,busy}} save={p?"Save changes":"Add employee"}/>
+ </form></Modal>
+}
+function DeleteEmployee({b,p,close,commit,open,busy,err}:Shared&{p:Person}){
+ const [name,setName]=useState("")
+ const count=b.entries.filter(l=>l.staff===p.key).length
+ const matched=norm(name)===norm(p.name)
+ return <Modal title="Delete employee" close={close}>
+ <form className="form" onSubmit={e=>{
+  e.preventDefault()
+  if(matched&&!busy)commit({op:"deleteEmployee",key:p.key,confirmName:name,count},"Employee deleted")
+ }}>
+ <div className="notice warn"><TriangleAlert/><div>This permanently removes <strong>{p.name}</strong>, their balance history and <strong>{count} leave {count===1?"entry":"entries"}</strong>. The audit log stays. You cannot undo this.</div></div>
+ {!p.inactive&&<p>If this employee has left, <button type="button" disabled={busy} className="textbtn" onClick={()=>open({type:"archive",p})}>archive them</button> to keep their history.</p>}
+ <label>Type {p.name} to confirm<input required value={name} onChange={e=>setName(e.target.value)} maxLength={90} autoComplete="off" spellCheck={false} placeholder="Full name"/></label>
+ {err&&<ErrorBox text={err}/>}
+ <Foot {...{close,busy}} disabled={!matched} save="Delete employee" danger/>
  </form></Modal>
 }
 function LeaveForm({p,l,date,b,open,commit,busy,close,err}:Shared&{p?:Person,l?:Leave,date:string}){
@@ -74,6 +98,7 @@ export function Forms(props:Shared&{form:FormState}){
  const {form:f,close,commit,busy,err}=props
  const [message,warning]=useState("")
  if(f.type==="entry")return <LeaveForm {...props} {...f}/>
+ if(f.type==="deleteEmployee")return <DeleteEmployee {...props} p={f.p}/>
  if(f.type==="person")return <Employee {...props} {...f}/>
  if(f.type==="import")return <Import {...props}/>
  const title=f.type==="archive"?(f.p.inactive?"Restore employee":"Archive employee"):f.type==="remove"?"Remove leave":f.type==="type"?"Add leave type":f.type==="holiday"?(f.reset?"Reset holiday":"Edit holiday"):"Change password"
@@ -87,7 +112,7 @@ export function Forms(props:Shared&{form:FormState}){
  return <Modal title={title} close={close}><form className="form" onSubmit={save}>
  {f.type==="archive"&&<p>{f.p.inactive?"Restore "+f.p.name+" to the dashboard?":"Archive "+f.p.name+"? Their history will be kept. You can restore them from Settings."}</p>}
  {f.type==="remove"&&<p>Remove {f.p.name}’s {f.l.kind.toLowerCase()} leave for {period(f.l.start,f.l.end)}? The balance will be recalculated and the action logged.</p>}
- {f.type==="password"&&<><Secret name="current" label="Current password"/><Secret create label="New password"/><Secret name="repeat" create label="Confirm password"/><small>This changes the password for this browser. Save a new backup afterwards. Older backups keep their previous password.</small></>}
+ {f.type==="password"&&<><Secret name="current" label="Current password"/><Secret create label="New password"/><Secret name="repeat" create label="Confirm password"/><small>Use the new password on all your devices.</small></>}
  {f.type==="type"&&<><label>Leave type<input name="name" required maxLength={60}/></label><label className="check"><input type="checkbox" name="deduct"/>Deduct from annual balance</label></>}
  {f.type==="holiday"&&<><label>Date<input name="date" type="date" required readOnly={!!f.date} defaultValue={f.date||today()}/></label>
  {f.reset?<p>Restore the original holiday rule for this date?</p>:<label>Holiday name<input name="name" defaultValue={f.date?holiday(props.b,f.date):""} maxLength={70} placeholder="Leave blank to remove holiday"/></label>}
@@ -104,6 +129,11 @@ export function Settings({b,open,profile,commit,busy}:{b:Book,open:Shared["open"
  <div className="stack"><section className="panel padded"><div className="line"><h2>Leave types</h2><button className="textbtn" onClick={()=>open({type:"type"})}><Plus/>Add type</button></div>
  <p>Switch on to deduct from the annual balance. Changes apply to new entries. Existing entries keep their original rule.</p>
  {b.types.map(t=><div className="setting" key={t.name}><Badge b={b} kind={t.name}/><label className="check">{t.deduct?"Deduct":"No deduction"}<input role="switch" aria-label={"Deduct "+t.name} type="checkbox" checked={t.deduct} disabled={busy} onChange={()=>commit({op:"type",name:t.name,deduct:!t.deduct},"Rule updated")}/></label></div>)}</section>
+ <section className="panel padded quickhelp"><h2>Managing staff</h2>
+ <p>Choose <b>Add employee</b> on the dashboard. To make changes, open a name and choose <b>Edit details</b>.</p>
+ <p><b>Archive employee</b> hides a person from the dashboard and keeps their history. You can restore them below. <b>Delete employee</b> permanently removes their records from the tracker.</p>
+ <p>Use <b>Record leave</b> to add an absence. The pencil beside an entry lets you edit it or choose <b>Remove entry</b>.</p>
+ </section>
  <section className="panel padded"><h2>Balance rules</h2><p>2.5 days accrue at each month-end after the cut-off. Edit an employee to change their opening record.</p>
  <div className="setting">House staff<b>31 May 2025</b></div><div className="setting">Office staff<b>30 April 2026</b></div></section>
  <section className="panel padded"><h2>Archived staff</h2>{!b.people.some(p=>p.inactive)&&<p>No archived employees.</p>}{b.people.filter(p=>p.inactive).map(p=><div className="setting" key={p.key}><button className="textbtn" onClick={()=>profile(p)}>{p.name}</button><button className="ghost" onClick={()=>open({type:"archive",p})}>Restore</button></div>)}</section></div>

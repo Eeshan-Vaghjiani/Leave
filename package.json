@@ -1,7 +1,7 @@
 {
   "name": "lavington-leave",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -9,7 +9,9 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/*.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:cloud": "firebase emulators:exec --only auth,firestore --project demo-lavington-leave --non-interactive \"npm test\"",
+    "provision": "node scripts/provision.mjs"
   },
   "dependencies": {
     "fflate": "0.7.4",
@@ -23,6 +25,7 @@
     "typescript": "5.9.3",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "@types/node": "22.19.19"
+    "@types/node": "22.19.19",
+    "google-auth-library": "11.4.1"
   }
 }

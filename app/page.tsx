@@ -1,10 +1,9 @@
 "use client"
 import {useState,useEffect,useRef} from "react"
-import {LayoutDashboard,CalendarDays,ChartColumn,History,Settings2,LogOut,Check,Users,TreePalm,CalendarCheck,Wallet,Search,ChevronRight,Upload,UserPlus,ChevronsUpDown,Info,RotateCw,Download,ShieldCheck} from "lucide-react"
+import {LayoutDashboard,CalendarDays,ChartColumn,History,Settings2,LogOut,Check,Users,TreePalm,CalendarCheck,Wallet,Search,ChevronRight,Upload,UserPlus,ChevronsUpDown,Info,RotateCw,CloudCheck} from "lucide-react"
 import {today,balance,dateText,norm,num,type Book,type View,type Person,type Leave} from "@/lib/leave"
 import {AsOf,Avatar,Brand,Empty,ExportMenu,Login,Record,Switcher,request,type Gate,type Commit} from "./ui"
 import {download,type Grid} from "@/lib/files"
-import {downloadBackup} from "@/lib/device"
 import {Profile,Calendar,Reports} from "./views"
 import {Settings,HistoryView,Forms,type FormState} from "./forms"
 
@@ -57,12 +56,12 @@ export default function App(){
   events.forEach(k=>document.addEventListener(k,restart,{passive:true}))
   restart()
   window.addEventListener("pagehide",stop)
-  const onReturn=()=>{if(document.visibilityState==="visible"&&!document.querySelector("dialog[open]"))load()}
+  const onReturn=()=>{if(document.visibilityState==="visible"&&document.querySelector(".mast")&&!document.querySelector("dialog[open]"))load()}
   document.addEventListener("visibilitychange",onReturn)
   return()=>{events.forEach(k=>document.removeEventListener(k,restart));window.removeEventListener("pagehide",stop);clearTimeout(idle);clearInterval(tick);window.removeEventListener("locked",lock);document.removeEventListener("visibilitychange",onReturn)}
  },[])
  useEffect(()=>{if(!toast)return;const token=setTimeout(()=>tell(""),3700);return()=>clearTimeout(token)},[toast])
- useEffect(()=>{if(!view)return;const token=setInterval(async()=>{try{const check=await request();if(!check.book){lock();return}if(check.revision!==view.revision)alert("Records changed in another window. Refresh for the latest balances.")}catch{}},120000);return()=>clearInterval(token)},[view])
+ useEffect(()=>{if(!view)return;const token=setInterval(async()=>{try{if(document.visibilityState!=="visible")return;const check=await request({op:"sync",revision:view.revision});if(check.revision===view.revision)return;if(!check.book){lock();return}if(check.revision!==view.revision){if(document.querySelector("dialog[open]"))alert("Records changed on another device. Close this form and refresh before editing.");else {setView(check);alert("")}}}catch{alert("Unable to refresh. Check your connection and try again.")}},20000);return()=>clearInterval(token)},[view])
  if(!view)return <Login gate={gate} open={v=>{seq.current++;setView(v);setAs(today())}}/>
  const {book:b}=view
  const p=b.people.find(x=>x.key===key)
@@ -78,7 +77,8 @@ export default function App(){
   try{
    const v=await request({...payload,revision:view.revision})
    setView(v);dialog(null);tell(message);alert("")
-   if((payload as {op:string}).op==="archive")navigate("Dashboard")
+   if(["archive","deleteEmployee"].includes((payload as {op:string}).op))navigate("Dashboard")
+   if((payload as {op:string,key?:string}).op==="person"&&!(payload as {key?:string}).key){search("");filter("All staff")}
   }catch(e){const m=(e as Error).message;fail(m);if(!form||m.includes("Refresh"))alert(m)}
   finally{block(false)}
  }
@@ -120,11 +120,7 @@ export default function App(){
    <div className="panelbottom"><span>{rows.length} of {b.people.filter(p=>!p.inactive).length} employees</span><button className="textbtn" onClick={()=>show(!expanded)}><Info size={16}/>How balances work</button></div>
    {expanded&&<div className="note inset">Opening balance plus 2.5 days per completed month, less recorded deductions after each cut-off. House staff start from 31 May 2025 and office staff from 30 April 2026 unless a profile specifies another date. Last leave shows the last working day away by the selected date.</div>}
   </section>
-  <section className="backup noprint">
-   <div><ShieldCheck/><div><b>Saved on this device</b><small>Download an encrypted backup after changes. You’ll need it if you clear browser data or switch devices.</small></div></div>
-   <button className="outline" onClick={async()=>{try{await downloadBackup();tell("Backup prepared. Keep the file and password safe.")}catch(e){alert((e as Error).message)}}}><Download/>Save backup</button>
-  </section>
-  <p className="sourcenote">Only recorded absences count. Add any missing leave since the cut-offs before relying on these balances.</p>
+  <div className="sourcenote noprint"><CloudCheck/> Saved to Firebase. Balances include recorded absences only.</div>
  </>}
  {p&&<Profile {...{b,p,as,setAs,leave,edit,person}} back={()=>navigate("Dashboard")}/>}
  {screen==="Calendar"&&<Calendar {...{b,leave,profile}}/>}

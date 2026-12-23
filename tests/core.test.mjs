@@ -90,3 +90,31 @@ test("atomic imports detect overlap within file",()=>{
  assert.equal(b.people.length,1);file.leave.pop()
  assert.equal(stage(b,file).next.entries.length,1);assert.equal(b.entries.length,0)
 })
+test('Employee creation, updating, archiving, restoring and deleting one employee only',()=>{
+ const [b,other]=fixture("House",8)
+ const v={...defaults("Office"),name:"Test Employee",opening:4}
+ apply(b,{op:"person",value:v,key:""})
+ const p=b.people.at(-1)
+ apply(b,{op:"person",value:{...v,name:"Sample Employee",opening:9},key:p.key})
+ assert.equal(p.name,"Sample Employee")
+ assert.equal(p.opening,9)
+ const value={...leave("2026-12-22"),staff:p.key}
+ add(b,value);add(b,leave(value.start))
+ assert.equal(balance(b,p,value.start).taken,1)
+ apply(b,{op:"entry",key:b.entries[0].key,value:{...value,part:"PM"},confirm:false})
+ assert.equal(balance(b,p,value.start).taken,.5)
+ const archive={op:"archive",key:p.key}
+ apply(b,archive);assert(p.inactive)
+ assert.equal(b.entries.length,2)
+ apply(b,archive);assert(!p.inactive)
+ const erase={op:"deleteEmployee",key:p.key,confirmName:p.name,count:1}
+ assert.throws(()=>apply(b,{...erase,confirmName:"other"}),/full name/)
+ assert.throws(()=>apply(b,{...erase,count:0}),/history changed/)
+ assert.equal(b.people.length,2)
+ assert.equal(apply(b,erase)[0],"Employee deleted")
+ assert.equal(b.people.length,1)
+ assert.equal(b.people[0].key,other.key)
+ assert.equal(b.entries.length,1)
+ assert.equal(b.entries[0].staff,other.key)
+ assert.throws(()=>apply(b,erase),/not found/)
+})

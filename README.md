@@ -1,42 +1,64 @@
 # Lavington Leave
 
-Track staff leave, working days and month-end balances for house and office teams in Kenya. The browser edition supports one administrator and one device. The public site contains the application only. Employee records, the setup file, user credentials, exports and backups must stay private.
+This source builds a GitHub Pages frontend backed by Firebase Authentication and Cloud Firestore. It excludes employee records, invitations and project credentials. Deploying it requires an authorized Firebase project. The included emulator tests use synthetic data.
+
+[Open Lavington Leave](https://eeshan-vaghjiani.github.io/Leave/)
 
 ## First sign-in
 
-1. Open the published site in a regular, private-to-you browser profile. Avoid private browsing or automatic clearing of site data.
-2. Select the setup JSON file you received privately. Enter your assigned username and temporary password, then choose **Sign in**.
-3. Enter and confirm a different password of 12 to 128 characters. Save it in a password manager. The dashboard opens only after the new password is saved.
-4. Choose **Save backup** on the dashboard and keep the encrypted file somewhere safe. Keep the initial setup file confidential and remove unneeded copies. The temporary password cannot open the activated browser. Each copy of the original setup file can still initialize an independent copy of the original records.
+1. Open the private welcome link in your usual browser. Enter your assigned username and temporary password. If you reload before finishing, reopen the original welcome link.
+2. Set and confirm your new password using 12 to 128 characters. The dashboard opens after the change. Save your new password in your password manager.
+3. Bookmark the ordinary address shown in the browser. Use that address, your username and your new password on any device.
 
-On the same device use the same browser profile, username and new password. The app locks after 30 minutes of inactivity. Settings lets you change your password. It cannot recover a lost password. Save a fresh backup after edits or password changes.
+The app signs out after 30 minutes of inactivity. A session lasts at most eight hours. The app refreshes when you return to the page and periodically while open. If another device edits the records while a form is open, close it, refresh, check the latest values and reapply the edit. Store exported spreadsheets and printouts privately.
 
-## Storage and moving to a different device
+## Staff and leave
 
-The app keeps the current workspace, including the audit history, encrypted in this browser's IndexedDB. There is no automatic cloud synchronization or central account. Clearing site data, changing browser profiles or losing the device can remove the local copy. A normal Excel report cannot restore a workspace.
-
-On a new device, select your most recent **backup JSON** on the sign-in screen and use the password that protected that backup. Continue on only one device to avoid divergent records. An existing workspace cannot be overwritten by a setup file. Keep old backups safe because they retain their earlier passwords. Printed records, spreadsheets and CSV exports are ordinary readable documents.
+- Choose **Add employee** on the dashboard. For new starters, review the suggested month-end and opening balance before saving.
+- Open an employee’s name and choose **Edit details**. **Archive employee** preserves history and hides the person from the dashboard. Restore them from **Settings → Archived staff**.
+- **Delete employee** displays the number of leave entries and asks for the employee’s full name. This removes their profile, balances and linked leave in one operation. It cannot be undone. The audit history remains.
+- Choose **Record leave** to add an absence. Use the pencil next to an absence to edit or remove it. Confirm a negative balance only after checking the projected dates.
+- Use **Reports** to export history and balances. The **Audit log** records changes. Keep exports private.
 
 ## Leave accounting
 
-- House staff start from 31 May 2025 and office staff from 30 April 2026 unless a profile specifies a different cut-off.
-- Each month-end adds 2.5 days. Annual leave deducts by default. In Settings, choose which other leave types deduct and maintain movable or newly gazetted holidays. Confirm tentative Eid dates for 2027.
-- Opening balances already account for earlier leave. The tracker keeps the earlier history and original card counts separately. It excludes weekends and configured Kenyan public holidays. Check that all dated absences after each cut-off have been entered.
-- Use **Import → Template** to get a two-sheet Excel workbook. Import staff with unique names and month-end cut-offs. The Leave tab accepts Full, AM and PM. Omit identity numbers and payroll details. Reports can export Excel or CSV. Employee profiles include printable statements.
+Each completed month after the opening date earns 2.5 days. House balances start at 31 May 2025 and office balances at 30 April 2026 by default. Earlier dated leave stays in history and does not reduce the opening balance twice. Use the as-of field for a historical statement. The tracker can show the archived closing figures where exact dates are available.
 
-## Rebuild and publish
+Annual leave deducts by default. Other leave types can be changed in Settings for future entries. Half days use AM or PM on a single working day. Review the holiday list for new gazette notices and confirm tentative 2027 dates. Check the dated leave history for gaps after each employee’s cut-off. In Import, download the Excel template for additional employees and absences. Omit national ID and payroll information.
 
-Use Node.js 24. From the source folder run the following commands.
+## Build and test
+
+Use Node.js 24. The cloud tests were run with Firebase CLI 14.27.0 and Java 21 on the local machine. Keep the CLI available on the command path.
 
 ```sh
 npm ci
 npm run typecheck
-npm test
+npm run test:cloud
+```
+
+The full test suite uses a demo project with local Auth and Firestore emulators. Running npm test on its own skips those integration tests.
+
+## Operator deployment
+
+1. Use a dedicated, empty Firebase project. Register a Web app, enable email and password sign-in and create the default Firestore database in production mode. Verify the project and intended database location before creating resources. Do not replace security rules in an unrelated project.
+2. Set the environment variables FIREBASE_PROJECT and FIREBASE_WEB_KEY from the registered app. These public web settings identify the project. Provision administrative access through Google Application Default Credentials outside the web directory. Sign in with the Firebase CLI for rule deployment.
+3. Deploy Firestore rules before loading records. Build the web files with the same project settings.
+
+```sh
+firebase deploy --only firestore:rules --project "$FIREBASE_PROJECT"
 npm run build
 ```
 
-Publish this project from its own [Leave repository](https://github.com/Eeshan-Vaghjiani/Leave). In Settings → Pages, choose Deploy from a branch, then select main and /docs. The build writes the public assets into docs/. Commit changes to the source and the rebuilt assets together. All asset links are relative. The application runs over HTTPS without an external API. The login and account reset require a separate private setup file or encrypted backup. Keep these out of version control.
+4. For a new account, supply LEAVE_USER, LEAVE_TEMPORARY and LEAVE_INVITE through a private environment. The temporary password is 1 to 11 characters and works only in combination with the random welcome code. LEAVE_INVITE must be an absolute path ending in .private outside the project. Keep that file confidential. The provisioning program writes the link to that file without printing it. It requires email sign-up to be enabled during provisioning. It uses a synthetic login alias on the project domain, so password recovery requires the project owner.
+5. Feed the validated private roster into the provisioning command through standard input. Each employee tuple contains a name, joining date or empty string, group and annual credit, used and closing triplets. Supply three triplets for House and four for Office. Each card contains a matching name and a list of start date, end date and original days tuples. Dates may be ISO dates or eight-digit calendar dates. The outer array contains the staff list and then the card list. The test in tests/firebase.test.mjs includes a synthetic example.
 
-The app uses the browser's Web Crypto API with AES-GCM and PBKDF2-SHA-256, a fresh salt when changing password and a new IV for each save. Passwords stay on the device. Anyone who knows the starting credentials and obtains the setup file can access the initial data in a separate workspace. Treat that file like the original private roster.
+```sh
+npm run provision < "$PRIVATE_ROSTER"
+```
 
-The tests use synthetic staff. Font and dependency licenses are included in the public build.
+The script checks anonymous and pre-activation denial, writes both new documents atomically with creation preconditions and verifies access again. It refuses to overwrite an existing workspace. If provisioning is interrupted, use the same private invitation and inspect any existing account and database before proceeding. Do not issue a second independent workspace. The activation page asks for a replacement password before showing the records. Treat possession of the welcome link and temporary password as full account access. The UI enforces the password change. Firestore enforces access by authenticated owner and session time, and cannot independently check the password change itself.
+
+6. Commit the generated docs/ folder to the standalone Leave repository with the source changes. In GitHub Pages settings select the main branch and /docs. Check deployment status and verify the published sign-in page has no file selector. Keep all private files, logs, credentials, exports and workbooks out of Git. Never deploy emulator settings or test credentials. Keep the welcome link private. Leave the actual first password change to the recipient.
+7. If moving from a browser-only installation, preserve its most recent backup and reconcile any edits with the private source before switching. No device records are silently uploaded by the new frontend.
+
+Firestore stores the current book in one private document. The client caps it at 980,000 UTF-8 bytes. Each change also creates a revision event. Schedule a migration to smaller documents before approaching that limit. Review the database backup policy separately. Spreadsheet exports omit administrative account state and audit history.

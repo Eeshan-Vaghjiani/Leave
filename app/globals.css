@@ -422,26 +422,9 @@ h1,.identity h1{font-size:15pt}
 h2{font-size:12pt}
 thead{display:table-header-group}
 }
-.filepick{display:block;position:relative;cursor:pointer;min-width:0}
-.filepick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.filepick span{display:flex;align-items:center;min-height:53px;color:var(--green);background:#f4faf7;gap:10px;padding:12px 13px;border:1.5px dashed #9dbfb1;border-radius:10px;font-size:.94rem}
-.filepick input:focus-visible+span{outline:3px solid #6ac5ae;outline-offset:2px}
-.filepick b{overflow-wrap:anywhere;min-width:0;font-weight:600}
-.filepick small{margin-left:auto;font-weight:400}
-.filepick.picked span{border-style:solid}
 .login section,.login form,.login label{min-width:0}
-.login section{padding-top:44px;padding-bottom:44px;gap:22px}
-.login .form{gap:16px}
-.login .brand{margin-bottom:0}
 .login .pass input{font-size:1rem}
-.backup,.backup>div{display:flex;align-items:center;gap:13px}
-.backup{margin:20px 0 0;justify-content:space-between;padding:16px 20px;border:1px solid #cfe3d9;background:#eff7f2;border-radius:14px}
-.backup>div>svg{color:var(--green);width:23px;height:23px}
-.backup small{display:block;margin-top:2px;font-size:.87rem}
-.backup .outline{flex-shrink:0}
-@media(max-width:720px){
- .login section{padding-block:28px;gap:17px}
- .gate{min-height:100svh}
- .backup{flex-direction:column;align-items:stretch;padding:16px}
- .backup>div{align-items:flex-start}
-}
+.sourcenote svg{color:var(--green);margin-right:4px}
+
+.employee-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+.employee-actions .textbtn{min-height:36px}
