@@ -1,0 +1,16 @@
+node_modules/
+web/
+.env*
+*.env*
+*.log
+*.private*
+*.xlsx
+*.xls
+*.csv
+*.doc*
+*.zip
+*.json
+!package.json
+!tsconfig.json
+!package-lock.json
+.DS_Store
